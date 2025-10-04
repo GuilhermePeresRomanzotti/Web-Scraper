@@ -1,0 +1,101 @@
+import requests
+from bs4 import BeautifulSoup
+import csv
+import time
+import random
+import os
+
+def obter_filmes_populares(quantidade_filmes=50):
+    """
+    Extrai informações dos filmes mais populares do IMDb
+    """
+    url = "https://www.imdb.com/chart/moviemeter/"
+    cabecalhos = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+    }
+    
+    print(f"Acessando {url}...")
+    resposta = requests.get(url, headers=cabecalhos)
+    
+    if resposta.status_code != 200:
+        print(f"Erro ao acessar a página: {resposta.status_code}")
+        return []
+    
+    sopa = BeautifulSoup(resposta.text, 'html.parser')
+    filmes = []
+    
+    # Encontrando os elementos dos filmes
+    elementos_filme = sopa.select('li.ipc-metadata-list-summary-item')
+    
+    contador = 0
+    for filme in elementos_filme:
+        if contador >= quantidade_filmes:
+            break
+            
+        try:
+            # Extraindo título
+            elemento_titulo = filme.select_one('h3.ipc-title__text')
+            titulo = elemento_titulo.text.strip() if elemento_titulo else "Título não encontrado"
+            if titulo.startswith(('1.', '2.', '3.', '4.', '5.', '6.', '7.', '8.', '9.')):
+                titulo = titulo.split('. ', 1)[1]
+            
+            # Extraindo link
+            elemento_link = filme.select_one('a.ipc-title-link-wrapper')
+            link = "https://www.imdb.com" + elemento_link['href'] if elemento_link else ""
+            
+            # Extraindo ano e classificação
+            metadados = filme.select('span.cli-title-metadata-item')
+            ano = metadados[0].text if len(metadados) > 0 else "Ano não encontrado"
+            duracao = metadados[1].text if len(metadados) > 1 else "Duração não encontrada"
+            classificacao = metadados[2].text if len(metadados) > 2 else "Classificação não encontrada"
+            
+            filmes.append({
+                'titulo': titulo,
+                'ano': ano,
+                'duracao': duracao,
+                'classificacao': classificacao,
+                'link': link
+            })
+            
+            contador += 1
+            print(f"Filme extraído: {titulo}")
+            
+            # Pausa aleatória para evitar bloqueio
+            time.sleep(random.uniform(0.5, 1.5))
+            
+        except Exception as e:
+            print(f"Erro ao extrair informações do filme: {e}")
+    
+    return filmes
+
+def salvar_em_csv(filmes, nome_arquivo="filmes_populares_imdb.csv"):
+    """
+    Salva os dados dos filmes em um arquivo CSV
+    """
+    if not filmes:
+        print("Nenhum filme para salvar.")
+        return
+    
+    os.makedirs('dados', exist_ok=True)
+    caminho_arquivo = os.path.join('dados', nome_arquivo)
+    
+    print(f"Salvando {len(filmes)} filmes em {caminho_arquivo}...")
+    
+    with open(caminho_arquivo, 'w', newline='', encoding='utf-8') as arquivo_csv:
+        nomes_campos = ['titulo', 'ano', 'duracao', 'classificacao', 'link']
+        escritor = csv.DictWriter(arquivo_csv, fieldnames=nomes_campos)
+        
+        escritor.writeheader()
+        for filme in filmes:
+            escritor.writerow(filme)
+    
+    print(f"Dados salvos com sucesso em {caminho_arquivo}")
+
+def principal():
+    print("Iniciando extração de filmes populares do IMDb...")
+    filmes = obter_filmes_populares(30)  # Extrair os 30 filmes mais populares
+    salvar_em_csv(filmes)
+    print("Extração concluída!")
+
+if __name__ == "__main__":
+    principal()
